@@ -16,6 +16,7 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from flask import Flask
 from flask_jwt_extended import JWTManager
 from di.container import Container
+from datasource.database import SessionLocal
 from web.module import register_blueprints
 
 
@@ -42,6 +43,16 @@ def create_app():
     
     # Регистрация блюпринтов
     register_blueprints(app)
+
+    # После каждого запроса очищаем сессию БД, чтобы не залипали "битые" транзакции
+    @app.teardown_appcontext
+    def remove_session(exception=None):
+        try:
+            SessionLocal.remove()
+        except Exception:
+            # На всякий случай игнорируем ошибку при удалении сессии,
+            # чтобы не ломать приложение в teardown.
+            pass
     
     return app
 

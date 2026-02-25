@@ -14,6 +14,25 @@ from web.middleware.authenticator import authenticated_only
 game_bp = Blueprint('game', __name__)
 
 
+def _normalize_board_from_request(data: dict):
+    """
+    Извлекает и нормализует поле board из тела запроса.
+    Поддерживает ключи 'board', 'Board', 'cells'. Возвращает 3x3 list of int (0,1,2) или None.
+    """
+    raw = data.get('board') or data.get('Board') or data.get('cells')
+    if raw is None or not isinstance(raw, list) or len(raw) != 3:
+        return None
+    result = []
+    for row in raw:
+        if not isinstance(row, (list, tuple)) or len(row) != 3:
+            return None
+        try:
+            result.append([int(x) if x != '' else 0 for x in row])
+        except (TypeError, ValueError):
+            return None
+    return result
+
+
 @game_bp.route('/game', methods=['POST'])
 @authenticated_only
 def create_game():
@@ -184,9 +203,11 @@ def game_move(game_uuid):
         if not data:
             return jsonify({'error': 'No data provided'}), 400
 
-        input_board_cells = data.get('board')
+        input_board_cells = _normalize_board_from_request(data)
         if not input_board_cells:
-             return jsonify({'error': 'No board data provided'}), 400
+            return jsonify({
+                'error': 'board must be a 3x3 array of numbers (0=empty, 1=X, 2=O). Use key "board".'
+            }), 400
 
         user_uuid = request.user_uuid
         
@@ -231,16 +252,18 @@ def game_move(game_uuid):
         if not service.validate_board(existing_game.board, input_game_state.board, player_mark):
              return jsonify({'error': 'Invalid board state: previous moves were modified or multiple moves made'}), 400
 
-        # Обновляем состояние игры
-        input_game_state.board = input_game_state.board
-        
+        # Для ответа используем нормализованную доску из запроса (гарантированно то, что приняли)
+        board_for_response = [list(row) for row in input_board_cells]
+
         # Проверяем завершение игры
         game_over, winner_mark, winner_uuid = service.check_game_over(input_game_state)
         
         if game_over:
             repository.save(input_game_state)
             winner = winner_uuid if winner_uuid else ('draw' if winner_mark == 'draw' else None)
-            return jsonify(map_to_dto(input_game_state, game_over=True, winner=winner).to_dict())
+            result = map_to_dto(input_game_state, game_over=True, winner=winner).to_dict()
+            result['board'] = board_for_response
+            return jsonify(result)
 
         # Если игра с компьютером, делаем ход компьютера
         if input_game_state.is_vs_computer:
@@ -257,7 +280,9 @@ def game_move(game_uuid):
             repository.save(next_game_state)
             
             winner = winner_uuid if winner_uuid else ('draw' if winner_mark == 'draw' else None)
-            return jsonify(map_to_dto(next_game_state, game_over=game_over, winner=winner).to_dict())
+            result = map_to_dto(next_game_state, game_over=game_over, winner=winner).to_dict()
+            result['board'] = [list(row) for row in next_game_state.board.cells]
+            return jsonify(result)
         else:
             # Игра между двумя пользователями - меняем ход
             if input_game_state.current_turn_uuid == input_game_state.player_x_uuid:
@@ -266,7 +291,9 @@ def game_move(game_uuid):
                 input_game_state.current_turn_uuid = input_game_state.player_x_uuid
             
             repository.save(input_game_state)
-            return jsonify(map_to_dto(input_game_state, game_over=False, winner=None).to_dict())
+            result = map_to_dto(input_game_state, game_over=False, winner=None).to_dict()
+            result['board'] = board_for_response
+            return jsonify(result)
 
     except Exception as e:
         return jsonify({'error': str(e)}), 500

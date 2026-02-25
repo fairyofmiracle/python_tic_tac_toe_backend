@@ -1,5 +1,5 @@
 from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker, declarative_base
+from sqlalchemy.orm import sessionmaker, declarative_base, scoped_session
 import os
 from dotenv import load_dotenv
 
@@ -18,6 +18,10 @@ engine = create_engine(
     echo=False
 )
 
-SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+# Используем scoped_session, чтобы у каждого запроса был свой экземпляр Session,
+# а также чтобы можно было корректно сбрасывать состояние (rollback/close) после запроса.
+SessionLocal = scoped_session(
+    sessionmaker(autocommit=False, autoflush=False, bind=engine)
+)
 
 Base = declarative_base()
