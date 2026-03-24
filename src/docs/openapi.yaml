@@ -1,0 +1,265 @@
+openapi: 3.0.3
+info:
+  title: Tic-Tac-Toe Backend API
+  version: 1.0.0
+  description: API for authentication and Tic-Tac-Toe game flow.
+
+servers:
+  - url: http://localhost:5000
+    description: Local server
+
+tags:
+  - name: Auth
+  - name: Game
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    JwtRequest:
+      type: object
+      required: [login, password]
+      properties:
+        login:
+          type: string
+        password:
+          type: string
+    RefreshJwtRequest:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken:
+          type: string
+    GameCreateRequest:
+      type: object
+      properties:
+        vs_computer:
+          type: boolean
+          default: true
+    BoardMoveRequest:
+      type: object
+      required: [board]
+      properties:
+        board:
+          type: array
+          minItems: 3
+          maxItems: 3
+          items:
+            type: array
+            minItems: 3
+            maxItems: 3
+            items:
+              type: integer
+              enum: [0, 1, 2]
+
+paths:
+  /auth/signup:
+    post:
+      tags: [Auth]
+      summary: Register user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JwtRequest"
+      responses:
+        "201":
+          description: Created
+        "409":
+          description: User already exists
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Login and get JWT tokens
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JwtRequest"
+      responses:
+        "200":
+          description: Tokens returned
+        "401":
+          description: Unauthorized
+
+  /auth/refresh/access:
+    post:
+      tags: [Auth]
+      summary: Refresh access token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefreshJwtRequest"
+      responses:
+        "200":
+          description: New access token
+        "401":
+          description: Invalid refresh token
+
+  /auth/refresh/refresh:
+    post:
+      tags: [Auth]
+      summary: Refresh refresh token pair
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefreshJwtRequest"
+      responses:
+        "200":
+          description: New access and refresh token
+        "401":
+          description: Invalid refresh token
+
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: Get current user
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Current user
+        "401":
+          description: Unauthorized
+
+  /auth/user/{user_uuid}:
+    get:
+      tags: [Auth]
+      summary: Get user by UUID
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: user_uuid
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: User info
+        "404":
+          description: User not found
+
+  /game:
+    post:
+      tags: [Game]
+      summary: Create game
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GameCreateRequest"
+      responses:
+        "201":
+          description: Game created
+
+  /game/available:
+    get:
+      tags: [Game]
+      summary: List available games
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Available games list
+
+  /game/history:
+    get:
+      tags: [Game]
+      summary: List completed games for current user
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Completed games list
+
+  /game/leaderboard:
+    get:
+      tags: [Game]
+      summary: Top players leaderboard
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: top
+          in: query
+          schema:
+            type: integer
+            default: 10
+      responses:
+        "200":
+          description: Top players
+
+  /game/{game_uuid}/join:
+    post:
+      tags: [Game]
+      summary: Join waiting game
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: game_uuid
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Joined game
+        "400":
+          description: Invalid join request
+        "404":
+          description: Game not found
+
+  /game/{game_uuid}:
+    get:
+      tags: [Game]
+      summary: Get game state
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: game_uuid
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Game state
+        "404":
+          description: Game not found
+    post:
+      tags: [Game]
+      summary: Make move
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: game_uuid
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BoardMoveRequest"
+      responses:
+        "200":
+          description: Updated game state
+        "400":
+          description: Invalid move
+        "404":
+          description: Game not found
